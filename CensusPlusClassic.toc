@@ -1,4 +1,4 @@
-## Interface: 11509,50504,20506
+## Interface: 11509, 50504, 20506, 16001
 ## Version: v0.8.4
 ## Title: CensusPlusClassic
 ## Notes: This AddOn is licenced under the GNU GPL, see GPL.txt for details.

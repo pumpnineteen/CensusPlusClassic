@@ -322,9 +322,14 @@ local function HortonChannelSetup()
 end
 
 function CensusPlus_GetUniqueRealmName()
+	if CPp:IsForever() then
+		return "FOREVER"
+	end
 
-	local realmname = GetRealmName()
+	local realmname = (_G.GetRealmName and _G.GetRealmName()) or "Unknown"
+	-- print("Realm name: " , realmname, GetNormalizedRealmName(), GetRealmName())
 	local guid = UnitGUID("player")
+	-- print("Player GUID: " , guid)
     local realmid = string.match(guid, "^Player%-(%d+)")
 
 	return realmid .. "_" .. realmname
@@ -607,7 +612,9 @@ function CP_ProcessWhoEvent(query, result, complete)
 	local cpdb_complete_flag = ""
 	whoquery_answered = true
 
+	-- print("CP_ProcessWhoEvent: query = " , query , ", result = " , result , ", complete = " , tostring(complete))
 	numWhoResults = C_FriendList.GetNumWhoResults()
+	-- print("CP_ProcessWhoEvent: numWhoResults = " , numWhoResults)
 
 	if g_Verbose then
 		CPp.Msg(
@@ -1408,13 +1415,23 @@ function CensusPlus_OnEvent(self, event, ...)
 
 	-- WHO_LIST_UPDATE
 	if (event == "WHO_LIST_UPDATE") then
+		-- print("WHO_LIST_UPDATE event triggered")
 		CensusPlusClassic:UnregisterEvent("WHO_LIST_UPDATE")
 		C_FriendList.SetWhoToUi(false)
-		if WhoFrame:IsShown() then
+		if _G.WhoFrame and _G.WhoFrame:IsShown() then
 		  FriendsFrameCloseButton:Click()
 		end
-    FriendsFrame:RegisterEvent("WHO_LIST_UPDATE")
-		CP_ProcessWhoEvent(whoMsg)
+		-- if _G.LFGWhoFrame and _G.LFGWhoFrame:IsShown() then
+		-- 	print("LFGWhoFrame is shown, closing it")
+		--   	_G.LFGParentFrameCloseButton:Click()
+		-- end
+	    if _G.FriendsFrame then
+			_G.FriendsFrame:RegisterEvent("WHO_LIST_UPDATE")
+				CP_ProcessWhoEvent(whoMsg)
+		end
+		if _G.LFGWhoListFrame then
+			_G.LFGWhoListFrame:RegisterEvent("WHO_LIST_UPDATE")
+		end
 	end
 
 	if (event == "TRAINER_SHOW" or event == "MERCHANT_SHOW" or event == "TRADE_SHOW" or event == "GUILD_REGISTRAR_SHOW" or event == "AUCTION_HOUSE_SHOW" or event == "BANKFRAME_OPENED" or event == "QUEST_DETAIL") then
@@ -2191,6 +2208,9 @@ function CensusPlus_ProcessWhoResults(result, numWhoResults)
 		end
 
 		local fullName = name .. "-" .. realm
+		if CPp.IsForever() then
+			fullName = name
+		end
 		local fullscan =  ChunkedProcessor and ChunkedProcessor.processes["FullScan"] and ChunkedProcessor.processes["FullScan"].status == "running"
 		if CPp.pingedToons ~= nil and not fullscan then
 			if not CPp.pingedToons[fullName] then
@@ -2371,6 +2391,9 @@ local function WR_ProcessSingleEntry(name, level, race, class, guild, zone)
 	end
 
 	local pattern = "[0-9\| :]"
+	if CPp:IsForever() then
+		pattern = "[0-9\|:]"
+	end
 	if (string.find(name, pattern) ~= nil) then
 		if not g_ProblematicMessageShown then
 			CPp.Msg(
@@ -2645,7 +2668,11 @@ function CensusPlus_UpdateView()
 		realmName = PTR_Color_ProblemRealmGuilds_check(realmName)
 	end -- not PTR must be live
 
-	CensusPlusRealmName:SetText(format(CENSUSPLUS_REALMNAME, string.match(realmName, "_(.*)")))
+	if CPp:IsForever() then
+		CensusPlusRealmName:SetText("FOREVER")
+	else
+		CensusPlusRealmName:SetText(format(CENSUSPLUS_REALMNAME, string.match(realmName, "_(.*)")))
+	end
 
 	local factionGroup, factionGName = UnitFactionGroup("player")
 	if (factionGroup == nil or factionGroup == "Neutral") then
@@ -3179,22 +3206,49 @@ function CENSUSPLUS_PRUNEData(nDays, sServer)
 	CENSUSPLUS_PRUNEDeadBranches()
 end
 
+local function IsBattlefield()
+	if _G.GetBattlefieldInstanceRunTime then
 
-function CensusPlus_CheckForBattleground()
-	--CPp.Msg( "Checking for BG" );
-	g_CurrentlyInBG_Msg = false
+		local battlefieldTime = _G.GetBattlefieldInstanceRunTime()
+		if (battlefieldTime > 0) then
+			--  We are in a battleground so cancel the current take
+			g_CurrentlyInBG = true -- if player in battlefield
+		else
 
-	local battlefieldTime = GetBattlefieldInstanceRunTime()
-	if (battlefieldTime > 0) then
-		--  We are in a battleground so cancel the current take
-		g_CurrentlyInBG = true -- if player in battlefield
-	else
-		if (GetBattlefieldStatInfo(1) ~= nil) then
+			if _G.GetBattlefieldStatInfo then
+				if (GetBattlefieldStatInfo(1) ~= nil) then
+					g_CurrentlyInBG = true
+				else
+					g_CurrentlyInBG = false
+				end
+			end
+		end
+	else 
+		if C_PvP and C_PvP.IsBattleground() then
 			g_CurrentlyInBG = true
 		else
 			g_CurrentlyInBG = false
 		end
 	end
+end
+
+function CensusPlus_CheckForBattleground()
+	--CPp.Msg( "Checking for BG" );
+	g_CurrentlyInBG_Msg = false
+
+	-- local battlefieldTime = GetBattlefieldInstanceRunTime()
+	-- if (battlefieldTime > 0) then
+	-- 	--  We are in a battleground so cancel the current take
+	-- 	g_CurrentlyInBG = true -- if player in battlefield
+	-- else
+	-- 	if (GetBattlefieldStatInfo(1) ~= nil) then
+	-- 		g_CurrentlyInBG = true
+	-- 	else
+	-- 		g_CurrentlyInBG = false
+	-- 	end
+	-- end
+
+	IsBattlefield()
 end
 
 -- CensusPlus_DetermineServerDate
@@ -3213,6 +3267,7 @@ function CensusPlus_CheckTZ()
 end
 
 function ManualWho()
+	-- print("ManualWho() called")
   if (CPp.IsCensusPlusInProgress and not g_CurrentlyInBG) then
     now = time()
     local deltaManual = now - CPp.LastManualWho
@@ -3223,8 +3278,16 @@ function ManualWho()
       CPp.LastManualWho = time()
       if (whoquery_active) then
         FriendsFrame:UnregisterEvent("WHO_LIST_UPDATE")
+		if _G.LFGWhoListFrame then
+			-- if not _G.LFGWhoListFrame:IsShown() then
+				_G.LFGWhoListFrame:UnregisterEvent("WHO_LIST_UPDATE")
+			-- end
+		end
+		C_FriendList.SetWhoToUi(true)
+		CensusPlusClassic:RegisterEvent("WHO_LIST_UPDATE")
         C_FriendList.SetWhoToUi(true)
         CensusPlusClassic:RegisterEvent("WHO_LIST_UPDATE")
+		-- print("ManualWho: Unregistering WHO_LIST_UPDATE and registering it again")
         C_FriendList.SendWho(whoMsg)
       end
     end
@@ -3303,6 +3366,9 @@ function PTR_Color_ProblemNames_check(name)
 
 	--  Further check for problematic chars
 	local pattern = "[%d| ]"
+	if CPp:IsForever() then
+		pattern = "[%d]"
+	end
 	if (string.find(name, pattern) ~= nil) then
 		if not g_ProblematicMessageShown then
 			CPp.Msg(

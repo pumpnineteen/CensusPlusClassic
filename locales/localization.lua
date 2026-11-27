@@ -56,6 +56,7 @@ CENSUSPLUS_HIGHMOUNTAIN = "Highmountain Tauren"
 CENSUSPLUS_NIGHTBORNE = "Nightborne"
 CENSUSPLUS_LIGHTFORGED = "Lightforged Draenei"  
 CENSUSPLUS_VOIDELF = "Void Elf"
+CENSUSPLUS_SKYBORNE = "Windshaper Skyborne"
 
 -- Blizzard provided translations THESE MUST BE AFTER THE ENGLISH DEFINITIONS
 --.. right or wrong it must match what Blizzard provides

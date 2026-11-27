@@ -32,6 +32,7 @@ g_RaceClassList[CENSUSPLUS_HIGHMOUNTAIN] = 36;
 g_RaceClassList[CENSUSPLUS_NIGHTBORNE]   = 37;
 g_RaceClassList[CENSUSPLUS_LIGHTFORGED]  = 39;
 g_RaceClassList[CENSUSPLUS_VOIDELF]      = 40;
+g_RaceClassList[CENSUSPLUS_SKYBORNE]     = 41;
 
 
 CensusPlus_NumRaces = 4
@@ -51,6 +52,9 @@ function CensusPlus_GetFactionRaces(faction)
                     CENSUSPLUS_BLOODELF};
         else  -- Classic Era
             races = {CENSUSPLUS_ORC, CENSUSPLUS_TROLL, CENSUSPLUS_TAUREN, CENSUSPLUS_UNDEAD};
+            if CPp:IsForever() then
+                table.insert(races, CENSUSPLUS_SKYBORNE)
+            end
         end
     else
         if CensusPlus_gameMajorVersion >= 5 then  -- Mop
@@ -64,6 +68,9 @@ function CensusPlus_GetFactionRaces(faction)
                     CENSUSPLUS_DRAENEI};
         else  -- Classic Era
             races = {CENSUSPLUS_HUMAN, CENSUSPLUS_DWARF, CENSUSPLUS_NIGHTELF, CENSUSPLUS_GNOME};
+            if CPp:IsForever() then
+                table.insert(races, CENSUSPLUS_SKYBORNE)
+            end
         end
     end
     CensusPlus_NumRaces = #races;
@@ -94,9 +101,15 @@ function CensusPlus_GetFactionClasses(faction)
         if (faction == CENSUSPlus_HORDE) then 
             classes = {CENSUSPLUS_WARRIOR, CENSUSPLUS_HUNTER, CENSUSPLUS_ROGUE, CENSUSPLUS_PRIEST,
                       CENSUSPLUS_SHAMAN, CENSUSPLUS_MAGE, CENSUSPLUS_WARLOCK, CENSUSPLUS_DRUID};
+            if CPp:IsForever() then
+                table.insert(classes, CENSUSPLUS_PALADIN)
+            end
         else
             classes = {CENSUSPLUS_WARRIOR, CENSUSPLUS_PALADIN, CENSUSPLUS_HUNTER, CENSUSPLUS_ROGUE,
                       CENSUSPLUS_PRIEST, CENSUSPLUS_MAGE, CENSUSPLUS_WARLOCK, CENSUSPLUS_DRUID};
+            if CPp:IsForever() then
+                table.insert(classes, CENSUSPLUS_SHAMAN)
+            end
         end
     end
     CensusPlus_NumClasses = #classes;
@@ -269,11 +282,17 @@ function GetRaceClasses(race)
         elseif (race == CENSUSPLUS_UNDEAD) then
             classes = {CENSUSPLUS_WARRIOR, CENSUSPLUS_ROGUE, CENSUSPLUS_PRIEST, CENSUSPLUS_MAGE,
                       CENSUSPLUS_WARLOCK};
+            if CPp:IsForever() then
+                table.insert(classes, CENSUSPLUS_PALADIN)
+            end
         elseif (race == CENSUSPLUS_TAUREN) then
             classes = {CENSUSPLUS_WARRIOR, CENSUSPLUS_HUNTER, CENSUSPLUS_SHAMAN, CENSUSPLUS_DRUID};
         elseif (race == CENSUSPLUS_TROLL) then
             classes = {CENSUSPLUS_WARRIOR, CENSUSPLUS_HUNTER, CENSUSPLUS_ROGUE, CENSUSPLUS_PRIEST,
                       CENSUSPLUS_SHAMAN, CENSUSPLUS_MAGE};
+        elseif (race == CENSUSPLUS_SKYBORNE) then
+            classes = {CENSUSPLUS_WARRIOR, CENSUSPLUS_HUNTER, CENSUSPLUS_ROGUE, CENSUSPLUS_PRIEST,
+                      CENSUSPLUS_DRUID, CENSUSPLUS_MAGE, CENSUSPLUS_SHAMAN};
         end
     end
     return classes;
