@@ -282,7 +282,9 @@ end
 --
 ---------------------------------------------------------------------------------
 function CensusPlus_AddPlayerToList( name, level, guild, race, class, lastseen )
-
+	if not name then
+		return
+	end
 	local size = table.getn( g_PlayerList );
 	
 	if( size >= g_MaxNumListed ) then
@@ -294,6 +296,7 @@ function CensusPlus_AddPlayerToList( name, level, guild, race, class, lastseen )
 		local size = table.getn( g_PlayerList );
 		index = size + 1;
 		g_PlayerList[index] = { m_name = name, m_level = level, m_guild = guild, m_seen = lastseen };
+		-- print("Adding player" , name , " to list at index" , index, "level=" , level, "guild=" , guild, "lastseen=" , lastseen);
 		g_PlayerLookupTable[name] = index;
 	end
 end

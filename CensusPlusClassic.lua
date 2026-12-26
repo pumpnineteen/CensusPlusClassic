@@ -104,6 +104,9 @@ local function RecordFailedQuery(job)
         CPp.Msg("Can't record a nil job!")
         return
     end
+	if job.m_Letter and job.m_Letter ~= nil then
+		return
+	end
     local realmName = CensusPlus_GetUniqueRealmName()
     local key = GetFailedQueryKey(job, realmName)
     if g_verbose then
@@ -131,9 +134,13 @@ local function WouldQueryFail(job)
     local key = GetFailedQueryKey(job, realmName)
     
     local failedQuery = CensusPlus_FailedQueries[key]
-    if not failedQuery then
-        return false
-    end
+    if failedQuery then
+        if failedQuery.letter and failedQuery.letter ~= nil then
+			return false
+		end
+	else 
+		return false
+	end
     
     -- Check if the failed query has expired
     local now = time()
@@ -816,6 +823,12 @@ end
 
 -- CensusPlus_InternalWho - will go through our local database and see if we have
 -- any info on this person
+local function CensusPlus_InternalWhoDone()
+	CPp.WhoMsg(
+		CENSUSPLUS_FOUND_CAP .. g_InternalSearchCount .. CENSUSPLUS_PLAYERS
+	)
+end
+
 function CensusPlus_InternalWho(search, level)
 	g_InternalSearchName = search
 	g_InternalSearchLevel = level
@@ -829,13 +842,12 @@ function CensusPlus_InternalWho(search, level)
 		nil,
 		nil,
 		nil,
-		CensusPlus_InternalWhoResult
-	)
-
-	CPp.WhoMsg(
-		CENSUSPLUS_FOUND_CAP .. g_InternalSearchCount .. CENSUSPLUS_PLAYERS
+		CensusPlus_InternalWhoResult,
+		CensusPlus_InternalWhoDone
 	)
 end
+
+
 
 function CensusPlus_InternalWhoResult(name, level, guild, race, class, lastSeen)
 	lowerName = string.lower(name)
@@ -2465,6 +2477,7 @@ end
 local function FindGuildByName(name)
 	local i
 	local size = #CensusPlus_Guilds
+	-- print("Finding guild by name: " .. name .. ", size: " .. size)
 	for i = 1, size, 1 do
 		local entry = CensusPlus_Guilds[i]
 		--5.4 to be done
@@ -2493,7 +2506,7 @@ local function TotalsAccumulator(name, level, guild, raceName, className, lastse
 		)
 	end
 
-	if g_TotalCharacterXPPerLevel[level] then
+	if g_TotalCharacterXPPerLevel[level] == nil then
 		InitConstantTables()
 	end
 
@@ -2666,11 +2679,219 @@ local function StopProcessing()
     return true
 end
 
--- Search the character database using the search criteria and update display
+function CPp:ResetLevelCount()
+	for i = 1, MAX_CHARACTER_LEVEL, 1 do
+		g_LevelCount[i] = 0;
+	end
+end
+
+local function UpdateClassBars(numClasses, thisFactionClasses, maxCount)
+	for i = 1, numClasses, 1 do
+		local class = thisFactionClasses[i];
+
+		local buttonName = "CensusPlusClassBar"..i;
+		local button = _G[buttonName]
+		local thisCount = g_ClassCount[i];
+		if ((thisCount ~= nil) and (thisCount > 0) and (maxCount > 0)) then
+			local height = floor((thisCount / maxCount) * CensusPlus_MAXBARHEIGHT);
+			if (height < 1 or height == nil ) then height = 1; end
+			button:SetHeight(height);
+			button:Show();
+		else
+			button:Hide();
+		end
+
+		local normalTextureName="Interface\\AddOns\\CensusPlusClassic\\skins\\CensusPlus_" .. g_RaceClassList[class]
+		local legendName = "CensusPlusClassLegend"..i;
+		local legend = _G[legendName]
+		legend:SetNormalTexture(normalTextureName);
+		if (g_ClassSelected == i) then
+			legend:LockHighlight();
+		else
+			legend:UnlockHighlight();
+		end
+	end
+end
+
+
+local function UpdateRaceBars(numRaces, thisFactionRaces, maxCount)
+	for i = 1, numRaces, 1 do
+		local race = thisFactionRaces[i];
+		local buttonName = "CensusPlusRaceBar"..i;
+		local button = _G[buttonName];
+		local thisCount = g_RaceCount[i];
+		if ((thisCount ~= nil) and (thisCount > 0) and (maxCount > 0)) then
+			local height = floor((thisCount / maxCount) * CensusPlus_MAXBARHEIGHT);
+			if (height < 1 or height == nil ) then height = 1; end
+			button:SetHeight(height);
+			button:Show();
+		else
+			button:Hide();
+		end
+		local normalTextureName= "Interface\\AddOns\\CensusPlusClassic\\skins\\CensusPlus_" .. g_RaceClassList[race]
+		local legendName = "CensusPlusRaceLegend"..i;
+		local legend = _G[legendName]
+		legend:SetNormalTexture(normalTextureName);
+		if (CPp.RaceSelected == i) then
+			legend:LockHighlight();
+		else
+			legend:UnlockHighlight();
+		end
+	end
+end
+
+local function UpdateLevelBars(maxLevelCount)
+	for i = 1, MAX_CHARACTER_LEVEL do
+			local button = getglobal("CensusPlusLevelBar" .. i)
+			local emptyButton = getglobal("CensusPlusLevelBarEmpty" .. i)
+			local thisCount = g_LevelCount[i]
+			if thisCount ~= nil and thisCount > 0 and maxLevelCount > 0 then
+				local height = floor((thisCount / maxLevelCount) * CensusPlus_MAXBARHEIGHT)
+				if height < 1 then height = 1 end
+				button:SetHeight(height)
+				button:Show()
+				if emptyButton ~= nil then
+					emptyButton:Hide()
+				end
+			else
+				button:Hide()
+				if emptyButton ~= nil then
+					emptyButton:SetHeight(CensusPlus_MAXBARHEIGHT)
+					emptyButton:Show()
+				end
+			end
+		end
+end
+
+local function CensusPlus_UpdateView_Collect(realmName, factionGroup, guildKey, raceKey, classKey, levelKey)
+	local races = CensusPlus_GetFactionRaces(factionGroup)
+	local classes = CensusPlus_GetFactionClasses(factionGroup)
+	local raceIndices = {}
+	local classIndices = {}
+	local maxRaceCount = 0
+	local maxClassCount = 0
+	local maxLevelCount = 0
+	local filtersActive = guildKey ~= nil or raceKey ~= nil or classKey ~= nil or levelKey ~= nil
+	local playerListVisible = CP_PlayerListWindow:IsVisible()
+
+	for i, race in ipairs(races) do
+		raceIndices[race] = i
+		g_RaceCount[i] = 0
+	end
+	for i, class in ipairs(classes) do
+		classIndices[class] = i
+		g_ClassCount[i] = 0
+	end
+	CPp:ResetLevelCount()
+
+	g_AccumulateGuildTotals = not filtersActive
+	if g_AccumulateGuildTotals then
+		CensusPlus_Guilds = {}
+	end
+	if playerListVisible or g_AccumulateGuildTotals then
+		CensusPlus_ClearPlayerList()
+	end
+
+	local function countCategory(counts, index, currentMax)
+		if index then
+			counts[index] = counts[index] + 1
+			if counts[index] > currentMax then
+				currentMax = counts[index]
+			end
+		end
+		return currentMax
+	end
+
+	local function onDone()
+		if g_AccumulateGuildTotals then
+			table.sort(CensusPlus_Guilds, GuildPredicate)
+		end
+
+		local levelSearch
+		if levelKey ~= nil then
+			local level = levelKey
+			local prefix = "  (" .. CENSUSPLUS_LEVEL .. ": "
+			if levelKey < 0 then
+				prefix = prefix .. "!"
+				level = 0 - levelKey
+			end
+			levelSearch = prefix .. level .. ")"
+		end
+
+		local totalCharactersText = format(CENSUSPLUS_TOTALCHAR, g_TotalCount)
+		if levelSearch ~= nil then
+			totalCharactersText = totalCharactersText .. levelSearch
+		end
+		CensusPlusTotalCharacters:SetText(totalCharactersText)
+		CensusPlus_UpdateGuildButtons()
+
+		UpdateRaceBars(#races, races, maxRaceCount)
+		UpdateClassBars(#classes, classes, maxClassCount)
+		UpdateLevelBars(maxLevelCount)
+		
+
+		if playerListVisible then
+			CensusPlus_UpdatePlayerListButtons()
+			local playerCount = table.getn(g_PlayerList)
+			local totalPlayersText = format(CENSUSPLUS_TOTALCHAR, playerCount)
+			if playerCount == g_MaxNumListed then
+				totalPlayersText = totalPlayersText .. " -- " .. CENSUSPLUS_MAXXED
+			end
+			CensusPlayerListCount:SetText(totalPlayersText)
+		end
+
+		if CPp.IsCensusPlusInProgress == true
+			and CPp.CensusPlusManuallyPaused == true
+			and CPp.CensusPlusPausedForDisplay == true then
+			CPp.CensusPlusManuallyPaused = false
+			CPp.CensusPlusPausedForDisplay = false
+		end
+		CPp.UpdateViewInProgress = false
+	end
+
+	CensusPlus_ForAllCharacters(
+		realmName, factionGroup, nil, nil, nil, nil,
+		function(name, level, guild, race, class, lastSeen)
+			local matchesGuild = guildKey == nil or guild == guildKey
+			local matchesLevel = levelKey == nil
+				or levelKey == level
+				or (levelKey < 0 and levelKey + level ~= 0)
+			local matchesRace = raceKey == nil or race == raceKey
+			local matchesClass = classKey == nil or class == classKey
+
+			if not (matchesGuild and matchesLevel and matchesRace and matchesClass) then
+				return
+			end
+
+			TotalsAccumulator(name, level, guild, race, class, lastSeen)
+			if playerListVisible and not g_AccumulateGuildTotals then
+				CensusPlus_AddPlayerToList(name, level, guild, race, class, lastSeen)
+			end
+
+			maxRaceCount = countCategory(g_RaceCount, raceIndices[race], maxRaceCount)
+			maxClassCount = countCategory(g_ClassCount, classIndices[class], maxClassCount)
+			g_LevelCount[level] = (g_LevelCount[level] or 0) + 1
+			if g_LevelCount[level] > maxLevelCount then
+				maxLevelCount = g_LevelCount[level]
+			end
+
+			UpdateRaceBars(#races, races, maxRaceCount)
+			UpdateClassBars(#classes, classes, maxClassCount)
+			UpdateLevelBars(maxLevelCount)
+
+		end,
+		onDone
+	)
+end
+
 function CensusPlus_UpdateView()
 
 	--  No need to do anything if the window is not open
 	if not CensusPlusClassic:IsVisible() then return end
+
+	if CPp.UpdateViewInProgress  and CPp.UpdateViewInProgress == true then
+		return
+	end
 
 	-- Get realm and faction
 	local realmName = CensusPlus_GetUniqueRealmName()
@@ -2707,6 +2928,13 @@ function CensusPlus_UpdateView()
 		return -- if variables aren't loaded show partial window data and escape
 	end
 
+	if (CPp.IsCensusPlusInProgress == true) then
+		if (CPp.CensusPlusManuallyPaused == false) then
+			CPp.CensusPlusManuallyPaused = true
+			CPp.CensusPlusPausedForDisplay = true
+		end
+	end
+
 	local guildKey = nil
 	local raceKey = nil
 	local classKey = nil
@@ -2735,241 +2963,101 @@ function CensusPlus_UpdateView()
 	end
 
 	-- Has the user added any search criteria?
-	if ((guildKey ~= nil) or (raceKey ~= nil) or (classKey ~= nil) or (levelKey ~= nil)) then
-		-- Get totals for this criteria
-		g_AccumulateGuildTotals = false;
-		CensusPlus_ForAllCharacters(realmName, factionGroup, raceKey, classKey, guildKey, levelKey, TotalsAccumulator);
-
-		if( CensusPlus_EnableProfiling ) then
-			CPp.Msg( "PROFILE: Time to do calcs 1 " .. debugprofilestop() / 1000000000 );
-			--debugprofilestart();
-		end
-
-	else
-		-- Get the overall totals and find guild information
-		CensusPlus_Guilds = {};
-		g_AccumulateGuildTotals = true;
-		CensusPlus_ForAllCharacters(realmName, factionGroup, nil, nil, nil, nil, TotalsAccumulator);
-
-		if( CensusPlus_EnableProfiling ) then
-			CPp.Msg( "PROFILE: Time to do calcs 1 " .. debugprofilestop() / 1000000000 );
-			--debugprofilestart();
-		end
-
-		local size = table.getn(CensusPlus_Guilds);
-		if (size) then
-			table.sort(CensusPlus_Guilds, GuildPredicate);
-		end
-
-		if( CensusPlus_EnableProfiling ) then
-			CPp.Msg( "PROFILE: Time to sort guilds " .. debugprofilestop() / 1000000000 );
-			--debugprofilestart();
-		end
-	end
-
-	local levelSearch = nil;
-	if (levelKey ~= nil) then
-		levelSearch = "  ("..CENSUSPLUS_LEVEL..": ";
-		local level = levelKey;
-		if (levelKey < 0) then
-			levelSearch = levelSearch.."!";
-			level = 0 - levelKey;
-		end
-		levelSearch = levelSearch..level..")";
-	end
-
-	local totalCharactersText = nil;
-	if (levelSearch ~= nil) then
-		totalCharactersText = format(CENSUSPLUS_TOTALCHAR, g_TotalCount) .. levelSearch
-	else
-		totalCharactersText = format(CENSUSPLUS_TOTALCHAR, g_TotalCount)
-	end
-	CensusPlusTotalCharacters:SetText(totalCharactersText);
-	--CensusPlusTotalCharacterXP:SetText(format(CENSUSPlus_TOTALCHARXP, g_TotalCharacterXP));
-	CensusPlus_UpdateGuildButtons();
-
-	if( CensusPlus_EnableProfiling ) then
-		CPp.Msg( "PROFILE: Update Guilds " .. debugprofilestop() / 1000000000 );
-		--debugprofilestart();
-	end
-
-	-- Accumulate totals for each race
-	local maxCount = 0;
-	local thisFactionRaces = CensusPlus_GetFactionRaces(factionGroup);
-	local numRaces = table.getn(thisFactionRaces);
-	for i = 1, numRaces, 1 do
-		local race = thisFactionRaces[i];
-		CensusPlus_ResetAccumulator();
-		if ((raceKey == nil) or (raceKey == race)) then
-			CensusPlus_ForAllCharacters(realmName, factionGroup, race, classKey, guildKey, levelKey, CensusPlus_Accumulator);
-		end
-		if (g_AccumulatorCount > maxCount) then
-			maxCount = g_AccumulatorCount;
-		end
-		g_RaceCount[i] = g_AccumulatorCount;
-	end
-
-	-- Update race bars
-	for i = 1, numRaces, 1 do
-		local race = thisFactionRaces[i];
-		local buttonName = "CensusPlusRaceBar"..i;
-		local button = _G[buttonName];
-		local thisCount = g_RaceCount[i];
-		if ((thisCount ~= nil) and (thisCount > 0) and (maxCount > 0)) then
-			local height = floor((thisCount / maxCount) * CensusPlus_MAXBARHEIGHT);
-			if (height < 1 or height == nil ) then height = 1; end
-			button:SetHeight(height);
-			button:Show();
-		else
-			button:Hide();
-		end
-		local normalTextureName= "Interface\\AddOns\\CensusPlusClassic\\skins\\CensusPlus_" .. g_RaceClassList[race]
-		local legendName = "CensusPlusRaceLegend"..i;
-		local legend = _G[legendName]
-		legend:SetNormalTexture(normalTextureName);
-		if (CPp.RaceSelectedd == i) then
-			legend:LockHighlight();
-		else
-			legend:UnlockHighlight();
-		end
-	end
-
-	if( CensusPlus_EnableProfiling ) then
-		CPp.Msg( "PROFILE: Update Races " .. debugprofilestop() / 1000000000 );
-		--debugprofilestart();
-	end
-
-	-- Accumulate totals for each class
-	local maxCount = 0;
-	local thisFactionClasss = CensusPlus_GetFactionClasses(factionGroup);
-	local numClasses = table.getn(thisFactionClasss);
-	for i = 1, numClasses, 1 do
-		local class = thisFactionClasss[i];
-		CensusPlus_ResetAccumulator();
-		if ((classKey == nil) or (classKey == class)) then
-			CensusPlus_ForAllCharacters(realmName, factionGroup, raceKey, class, guildKey, levelKey, CensusPlus_Accumulator);
-		end
-		if (g_AccumulatorCount > maxCount) then
-			maxCount = g_AccumulatorCount;
-		end
-		g_ClassCount[i] = g_AccumulatorCount;
-	end
-
-	-- Update class bars
-	for i = 1, numClasses, 1 do
-		local class = thisFactionClasss[i];
-
-		local buttonName = "CensusPlusClassBar"..i;
-		local button = _G[buttonName]
-		local thisCount = g_ClassCount[i];
-		if ((thisCount ~= nil) and (thisCount > 0) and (maxCount > 0)) then
-			local height = floor((thisCount / maxCount) * CensusPlus_MAXBARHEIGHT);
-			if (height < 1 or height == nil ) then height = 1; end
-			button:SetHeight(height);
-			button:Show();
-		else
-			button:Hide();
-		end
-
-		local normalTextureName="Interface\\AddOns\\CensusPlusClassic\\skins\\CensusPlus_" .. g_RaceClassList[class]
-		local legendName = "CensusPlusClassLegend"..i;
-		local legend = _G[legendName]
-		legend:SetNormalTexture(normalTextureName);
-		if (g_ClassSelected == i) then
-			legend:LockHighlight();
-		else
-			legend:UnlockHighlight();
-		end
-	end
-
-	if( CensusPlus_EnableProfiling ) then
-		CPp.Msg( "PROFILE: Update Classes " .. debugprofilestop() / 1000000000 );
-		--debugprofilestart();
-	end
-
-	-- Accumulate totals for each level
-	local maxCount = 0;
-	for i = 1, MAX_CHARACTER_LEVEL, 1 do
-	    if ((levelKey == nil) or (levelKey == i) or (levelKey < 0 and levelKey + i ~= 0)) then
-			CensusPlus_ResetAccumulator();
-			CensusPlus_ForAllCharacters(realmName, factionGroup, raceKey, classKey, guildKey, i, CensusPlus_Accumulator);
-			if (g_AccumulatorCount > maxCount) then
-				maxCount = g_AccumulatorCount;
-			end
-			g_LevelCount[i] = g_AccumulatorCount;
-		else
-			g_LevelCount[i] = 0;
-		end
-	end
-
-	-- Update level bars
-	for i = 1, MAX_CHARACTER_LEVEL, 1 do
-		local buttonName = "CensusPlusLevelBar"..i;
-		local buttonEmptyName = "CensusPlusLevelBarEmpty"..i;
-		local button = getglobal(buttonName);
-		local emptyButton = getglobal(buttonEmptyName);
-		local thisCount = g_LevelCount[i];
-		if ((thisCount ~= nil) and (thisCount > 0) and (maxCount > 0)) then
-			local height = floor((thisCount / maxCount) * CensusPlus_MAXBARHEIGHT);
-			if (height < 1 or height == nil ) then height = 1; end
-			button:SetHeight(height);
-			button:Show();
-			if (emptyButton ~= nil) then
-				emptyButton:Hide();
-			end
-		else
-			button:Hide();
-			if (emptyButton ~= nil) then
-				emptyButton:SetHeight(CensusPlus_MAXBARHEIGHT);
-				emptyButton:Show();
-			end
-		end
-	end
-
-	if( CensusPlus_EnableProfiling ) then
-		CPp.Msg( "PROFILE: Update Levels " .. debugprofilestop() / 1000000000 );
-		--debugprofilestart();
-	end
-
-	if( CP_PlayerListWindow:IsVisible() ) then
-		CensusPlus_PlayerListOnShow();
-	end
+	CPp.UpdateViewInProgress = true
+	CensusPlus_UpdateView_Collect(realmName, factionGroup, guildKey, raceKey, classKey, levelKey)
 
 
-	debugprofilestop();
+	-- if( CensusPlus_EnableProfiling ) then
+	-- 	CPp.Msg( "PROFILE: Update Levels " .. debugprofilestop() / 1000000000 );
+	-- 	--debugprofilestart();
+	-- end
+
+
+	-- debugprofilestop();
 end
 
 -- Walk the character database and call the callback function for every entry that matches the search criteria
-function CensusPlus_ForAllCharacters(realmKey, factionKey, raceKey, classKey, guildKey, levelKey, callback)
-	for realmName, realmDatabase in pairs(CensusPlus_Database["Servers"]) do
-		if ((realmKey == nil) or (realmKey == realmName)) then
-			for factionName, factionDatabase in pairs(realmDatabase) do
-				if ((factionKey == nil) or (factionKey == factionName)) then
-					for raceName, raceDatabase in pairs(factionDatabase) do
-						if ((raceKey == nil) or (raceKey == raceName)) then
-							for className, classDatabase in pairs(raceDatabase) do
-								if ((classKey == nil) or (classKey == className)) then
-									for characterName, character in pairs(classDatabase) do
-									local characterGuild = character[2];
-										if ((guildKey == nil) or (guildKey == characterGuild)) then
-											local characterLevel = character[1];
-											if( characterLevel == nil ) then
-												characterLevel = 0;
-											end
-											if ((levelKey == nil) or (levelKey == characterLevel) or (levelKey < 0 and levelKey + characterLevel ~= 0)) then
-												callback(characterName, characterLevel, characterGuild, raceName, className, character[3] );
-											end
-										end
-									end
-								end
-							end
-						end
-					end
+function CensusPlus_ForAllCharacters(realmKey, factionKey, raceKey, classKey, guildKey, levelKey, callback, onDone)
+	
+	local job = ChunkedProcessor:ProcessLargeTable(CensusPlus_Database["Servers"], {
+		processName       = "ForAllCharactersJob",
+		flatten_levels    = 5,
+		with_path         = true,
+		keyFilterList = {
+			realmKey,
+			factionKey,
+			raceKey,
+			classKey,
+			nil,
+		}
+		,
+		computation = function(value, path)
+			-- value = characterData = {level, guild, lastSeen, checksum, sex}
+			local level = value[1]
+			local guild = value[2]
+
+			-- level filter (level/guild is leaf data, not a path key)
+			if levelKey ~= nil then
+				if not (levelKey == level or (levelKey < 0 and levelKey + level ~= 0)) then
+					return
 				end
 			end
-		end
+			if guildKey ~= nil and guild ~= guildKey then
+				return
+			end
+
+			local characterLevel = level
+			local characterGuild = guild
+			local raceName = path[3]
+			local className = path[4]
+			local characterName = path[5]
+			-- for i, v in ipairs(path) do
+			-- 	print("path[" .. i .. "] = " .. tostring(v))
+			-- end
+			callback(characterName, characterLevel, characterGuild, raceName, className, value[3] );
+		end,
+		onDone = onDone,
+	})
+
+	if not job then
+		C_Timer.After(1, function()
+			CensusPlus_ForAllCharacters(realmKey, factionKey, raceKey, classKey, guildKey, levelKey, callback, onDone)
+		end)
+		return
 	end
+	job:start()
 end
+
+-- function CensusPlus_ForAllCharacters(realmKey, factionKey, raceKey, classKey, guildKey, levelKey, callback)
+-- 	for realmName, realmDatabase in pairs(CensusPlus_Database["Servers"]) do
+-- 		if ((realmKey == nil) or (realmKey == realmName)) then
+-- 			for factionName, factionDatabase in pairs(realmDatabase) do
+-- 				if ((factionKey == nil) or (factionKey == factionName)) then
+-- 					for raceName, raceDatabase in pairs(factionDatabase) do
+-- 						if ((raceKey == nil) or (raceKey == raceName)) then
+-- 							for className, classDatabase in pairs(raceDatabase) do
+-- 								if ((classKey == nil) or (classKey == className)) then
+-- 									for characterName, character in pairs(classDatabase) do
+-- 									local characterGuild = character[2];
+-- 										if ((guildKey == nil) or (guildKey == characterGuild)) then
+-- 											local characterLevel = character[1];
+-- 											if( characterLevel == nil ) then
+-- 												characterLevel = 0;
+-- 											end
+-- 											if ((levelKey == nil) or (levelKey == characterLevel) or (levelKey < 0 and levelKey + characterLevel ~= 0)) then
+-- 												callback(characterName, characterLevel, characterGuild, raceName, className, character[3] );
+-- 											end
+-- 										end
+-- 									end
+-- 								end
+-- 							end
+-- 						end
+-- 					end
+-- 				end
+-- 			end
+-- 		end
+-- 	end
+-- end
 
 -- Race legend clicked
 -- referenced by CensusPlusClassic.xml

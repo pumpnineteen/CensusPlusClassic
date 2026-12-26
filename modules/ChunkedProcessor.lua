@@ -2,7 +2,7 @@ local MAJOR, MINOR = "LibChunkedProcessor-1.0", 1
 local lib = LibStub:NewLibrary(MAJOR, MINOR)
 if not lib then return end
 
-lib.DEFAULT_CHUNK_SIZE = 500
+lib.DEFAULT_CHUNK_SIZE = 100
 
 local C_Timer = C_Timer
 local type    = type
@@ -10,6 +10,98 @@ local pairs   = pairs
 local assert  = assert
 
 lib.processes = lib.processes or {}
+
+function lib:BuildFlattenIterator(levels, withPath, keyFilterFunction, keyFilterList)
+    assert(type(levels) == "number" and levels >= 0,
+        "flatten_levels must be an integer >= 0")
+    assert(type(withPath) == "boolean",
+        "with_path must be a boolean")
+    if keyFilterFunction then
+        assert(type(keyFilterFunction) == "function", "keyFilterFunction must be a function or nil")
+    end
+    if keyFilterList then
+        assert(type(keyFilterList) == "table", "keyFilterList must be a table or nil")
+    end
+
+    -- copy the current path so each yield gets its own list
+    local function copyPath(path)
+        if not withPath then return nil end
+        local p = {}
+        for i = 1, #path do p[i] = path[i] end
+        return p
+    end
+
+    local descend
+
+    local function appendKey(path, key)
+        local childPath = {}
+        for i = 1, #path do
+            childPath[i] = path[i]
+        end
+        childPath[#childPath + 1] = key
+        return childPath
+    end
+
+
+    local function processValue(v, childDepth, path, k)
+        local childPath = appendKey(path, k)
+
+        if type(v) == "table" then
+            if childDepth == levels then
+                coroutine.yield(v, withPath and childPath or nil)         
+            else
+                descend(v, childDepth, childPath)   
+            end
+        else
+            -- non-table leaf
+            if levels == 0 then
+                coroutine.yield(v, withPath and childPath or nil)          
+            end
+            -- for levels>0: non-table before depth N is skipped
+        end
+    end
+
+    -- descend(node, depth, path): node's direct children are at depth+1.
+    -- `path` holds the keys of node's ancestors (root keys so far).
+    descend = function(node, depth, path)
+        local childDepth = depth + 1
+        local childKey = keyFilterList and keyFilterList[childDepth]
+        if childKey then
+            local v = node[childKey]
+            if v ~= nil then
+                processValue(v, childDepth, path, childKey)
+            end
+        else 
+            for k, v in pairs(node) do
+                if not keyFilterFunction then
+                    processValue(v, childDepth, path, k)
+                else
+                    local childPath
+                    if withPath then
+                        childPath = copyPath(path)
+                        if childPath then childPath[#childPath + 1] = k end
+                    else
+                        -- withPath is false but keyFilter still needs the child key;
+                        -- build a throwaway path just for the filter call.
+                        childPath = {}
+                        for i = 1, #path do childPath[i] = path[i] end
+                        childPath[#childPath + 1] = k
+                    end
+                    if keyFilterFunction(childPath) then
+                        processValue(v, childDepth, path, k)
+                    end
+                end
+            end
+        end
+    end
+
+    return function(t)
+        local co = coroutine.wrap(function()
+            descend(t, 0, {})   -- root's children are at depth 1
+        end)
+        return co, nil, nil
+    end
+end
 
 function lib:ProcessLargeTable(t, config)
     assert(type(t) == "table",              "ProcessLargeTable: t must be a table")
@@ -23,7 +115,13 @@ function lib:ProcessLargeTable(t, config)
     local job = {}
     job.status = "idle"
 
-    local iter, state, initial = config.iterator and config.iterator(t) or pairs(t)
+    local resolveIterator = config.iterator
+    if config.flatten_levels ~= nil then
+        resolveIterator = self:BuildFlattenIterator(
+            config.flatten_levels, config.with_path, config.keyFilterFunction, config.keyFilterList)
+    end
+
+    local iter, state, initial = resolveIterator and resolveIterator(t) or pairs(t)
 
     local co = coroutine.create(function()
         local count = 0
