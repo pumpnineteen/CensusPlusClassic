@@ -38,6 +38,8 @@
 
 local	addon_name, addonTable = ...  
 local CPp = addonTable.CPp or {}
+local LFG = addonTable.LFG or {}
+local TRADE = addonTable.TRADE or {}
 
 local checksum = LibStub:GetLibrary("LibChecksum-1.0", true)
 local ChunkedProcessor = LibStub("LibChunkedProcessor-1.0")
@@ -261,6 +263,19 @@ g_FactionCheck[CENSUSPLUS_HUMAN]	= CENSUSPlus_ALLIANCE;
 g_FactionCheck[CENSUSPLUS_NIGHTELF]	= CENSUSPlus_ALLIANCE;
 g_FactionCheck[CENSUSPLUS_DRAENEI]	= CENSUSPlus_ALLIANCE;
 
+local function setSelfName()
+	CPp.selfName = UnitName("player")
+	CPp.selfRealm = CensusPlus_GetUniqueRealmName()
+	if CPp.selfRealm == "FOREVER_UNKNOWN" then
+		C_Timer.After(5, function() setSelfName() end)
+		return
+	end
+	CPp.Msg("Player Name: " .. CPp.selfName .. " Realm: " .. CPp.selfRealm)
+	CPp.selfFullName = CPp.selfName .. "-" .. CPp.selfRealm
+	LFG:SetRealmName()
+	LFG:AutoSweep()
+	TRADE:AutoSweep()
+end
 
 function CPp:OnEnable()
 	local AceDB = LibStub("AceDB-3.0")
@@ -268,10 +283,7 @@ function CPp:OnEnable()
 	-- Called when the addon is enabled
 	CPp.Msg("CensusPlusClassic enabled!")
 	CPp.TryRegisterComm()
-	CPp.selfName = UnitName("player")
-	CPp.selfRealm = GetRealmName()
-	CPp.Msg("Player Name: " .. CPp.selfName .. " Realm: " .. CPp.selfRealm)
-	CPp.selfFullName = CPp.selfName .. "-" .. CPp.selfRealm
+	setSelfName()
 
 	------------------------------
 	-- Database Setup (Realm-Wide)
@@ -323,13 +335,11 @@ end
 
 function CensusPlus_GetUniqueRealmName()
 	if CPp:IsForever() then
-		return "FOREVER"
+		return CPp.GetServerKey()
 	end
 
 	local realmname = (_G.GetRealmName and _G.GetRealmName()) or "Unknown"
-	-- print("Realm name: " , realmname, GetNormalizedRealmName(), GetRealmName())
 	local guid = UnitGUID("player")
-	-- print("Player GUID: " , guid)
     local realmid = string.match(guid, "^Player%-(%d+)")
 
 	return realmid .. "_" .. realmname
@@ -1775,6 +1785,12 @@ function CensusPlus_AutoStart()
     end
 
 	local currentRealm = CensusPlus_GetUniqueRealmName()
+	if currentRealm == "FOREVER_UNKNOWN" then
+		C_Timer.After(10, function()
+			CensusPlus_AutoStart()
+		end)
+		return
+	end
 	local lastRealm = CensusPlus_JobQueue["CensusPlus_LoginRealm_last"]
 	local lastFaction = CensusPlus_JobQueue["CensusPlus_LoginFaction_last"]
 	local lastRun = CensusPlus_JobQueue["CensusPlus_last_time"]
@@ -2658,6 +2674,12 @@ function CensusPlus_UpdateView()
 
 	-- Get realm and faction
 	local realmName = CensusPlus_GetUniqueRealmName()
+	if realmName == "FOREVER_UNKNOWN" then
+		C_Timer.After(10, function()
+			CensusPlus_UpdateView()
+		end)
+		return
+	end
 
 	CensusPlusTopGuildsTitle:SetText(CENSUSPLUS_TOPGUILD)
 	g_AccumulateGuildTotals = true
@@ -2669,7 +2691,7 @@ function CensusPlus_UpdateView()
 	end -- not PTR must be live
 
 	if CPp:IsForever() then
-		CensusPlusRealmName:SetText("FOREVER")
+		CensusPlusRealmName:SetText(CPp.GetServerKey())
 	else
 		CensusPlusRealmName:SetText(format(CENSUSPLUS_REALMNAME, string.match(realmName, "_(.*)")))
 	end
@@ -3272,9 +3294,9 @@ function ManualWho()
     now = time()
     local deltaManual = now - CPp.LastManualWho
     if deltaManual > CensusPlus_UPDATEDELAY then
-      if g_Verbose then
-        print("ManualWho:", whoMsg)
-      end
+    --   if g_Verbose then
+    --     print("ManualWho:", whoMsg)
+    --   end
       CPp.LastManualWho = time()
       if (whoquery_active) then
         FriendsFrame:UnregisterEvent("WHO_LIST_UPDATE")

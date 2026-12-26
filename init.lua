@@ -109,5 +109,4 @@ CENSUSPLUS__VERSION = 10000 + 6
 
 CP_DEBUG = CP_DEBUG or false
 
-
 addonTable.CPp = CPp

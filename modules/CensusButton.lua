@@ -25,16 +25,27 @@ local CPp = addonTable.CPp or {}
 
 local init = false;
 local PetBat_CPWin = false;
+local unpack = unpack
 
 function CensusButton_OnLoad(self)	-- referenced by CensusButton.xml
-
-self:RegisterEvent("ADDON_LOADED")
-
+	self:RegisterEvent("ADDON_LOADED")
+	self:RegisterEvent("CHAT_MSG_TRADESKILLS")
+	self:RegisterEvent("CHAT_MSG_CHANNEL")
+	self:RegisterEvent("LFG_LIST_SEARCH_RESULT_UPDATED")
+	self:RegisterEvent("LFG_LIST_SEARCH_RESULTS_RECEIVED")
 end
 
-function CensusButton_OnEvent(self, event, ...)	-- referenced by CensusButton.xml
+local eventHandlers = {
+    ADDON_LOADED = "ADDON_LOADED",
+    CHAT_MSG_TRADESKILLS = "CHAT_MSG_TRADESKILLS",
+	CHAT_MSG_CHANNEL = "CHAT_MSG_CHANNEL",
+	LFG_LIST_SEARCH_RESULT_UPDATED  = "LFG_LIST_SEARCH_RESULT_UPDATED",
+	LFG_LIST_SEARCH_RESULTS_RECEIVED = "LFG_LIST_SEARCH_RESULTS_RECEIVED",
+	
+}
 
-  local arg1,arg2,arg3,arg4 = ...;
+function CPp:ADDON_LOADED(event, ...)
+	local arg1,arg2,arg3,arg4 = ...;
 	if( arg1 == nil ) then
 		arg1 = "nil"
 	end
@@ -52,16 +63,23 @@ function CensusButton_OnEvent(self, event, ...)	-- referenced by CensusButton.xm
 	    if(CensusPlus_Database["Info"]["CensusButtonShown"] == nil ) then
 			CensusPlus_InitializeVariables();
 		end	
-if(((CensusPlus_PerCharInfo["CensusButtonShown"] == nil)and (CensusPlus_Database["Info"]["CensusButtonShown"] == true )) or CensusPlus_PerCharInfo["CensusButtonShown"] == true)then
---			if(CensusPlus_Database["Info"]["CensusButtonShown"] == true) then
-				CensusButtonFrame:Show()
-				CensusButton:SetText("C+")
-			else
-				CensusButtonFrame:Hide()
-			end
-		init = true;
-      self:UnregisterEvent("ADDON_LOADED")
+	if(((CensusPlus_PerCharInfo["CensusButtonShown"] == nil)and (CensusPlus_Database["Info"]["CensusButtonShown"] == true )) or CensusPlus_PerCharInfo["CensusButtonShown"] == true)then
+				-- if(CensusPlus_Database["Info"]["CensusButtonShown"] == true) then
+					CensusButtonFrame:Show()
+					CensusButton:SetText("C+")
+				else
+					CensusButtonFrame:Hide()
+				end
+			init = true;
+		self:UnregisterEvent("ADDON_LOADED")
 	end
+end
+
+function CensusButton_OnEvent(self, event, ...)	-- referenced by CensusButton.xml
+	local handler = eventHandlers[event]
+    if handler and CPp[handler] then
+        CPp[handler](CPp, event, ...)
+    end
 	
 end
 

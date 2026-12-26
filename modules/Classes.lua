@@ -268,17 +268,29 @@ function GetRaceClasses(race)
         if (race == CENSUSPLUS_HUMAN) then
             classes = {CENSUSPLUS_WARRIOR, CENSUSPLUS_PALADIN, CENSUSPLUS_ROGUE, CENSUSPLUS_PRIEST,
                       CENSUSPLUS_MAGE, CENSUSPLUS_WARLOCK};
+            if CPp:IsForever() then
+                table.insert(classes, CENSUSPLUS_HUNTER)
+            end
         elseif (race == CENSUSPLUS_DWARF) then
             classes = {CENSUSPLUS_WARRIOR, CENSUSPLUS_PALADIN, CENSUSPLUS_HUNTER, CENSUSPLUS_ROGUE,
                       CENSUSPLUS_PRIEST};
+            if CPp:IsForever() then
+                table.insert(classes, CENSUSPLUS_SHAMAN)
+            end
         elseif (race == CENSUSPLUS_NIGHTELF) then
             classes = {CENSUSPLUS_WARRIOR, CENSUSPLUS_HUNTER, CENSUSPLUS_ROGUE, CENSUSPLUS_PRIEST,
                       CENSUSPLUS_DRUID};
         elseif (race == CENSUSPLUS_GNOME) then
             classes = {CENSUSPLUS_WARRIOR, CENSUSPLUS_ROGUE, CENSUSPLUS_MAGE, CENSUSPLUS_WARLOCK};
+            if CPp:IsForever() then
+                table.insert(classes, CENSUSPLUS_PRIEST)
+            end
         elseif (race == CENSUSPLUS_ORC) then
             classes = {CENSUSPLUS_WARRIOR, CENSUSPLUS_HUNTER, CENSUSPLUS_ROGUE, CENSUSPLUS_SHAMAN,
                       CENSUSPLUS_WARLOCK};
+            if CPp:IsForever() then
+                table.insert(classes, CENSUSPLUS_MAGE)
+            end
         elseif (race == CENSUSPLUS_UNDEAD) then
             classes = {CENSUSPLUS_WARRIOR, CENSUSPLUS_ROGUE, CENSUSPLUS_PRIEST, CENSUSPLUS_MAGE,
                       CENSUSPLUS_WARLOCK};
@@ -290,9 +302,12 @@ function GetRaceClasses(race)
         elseif (race == CENSUSPLUS_TROLL) then
             classes = {CENSUSPLUS_WARRIOR, CENSUSPLUS_HUNTER, CENSUSPLUS_ROGUE, CENSUSPLUS_PRIEST,
                       CENSUSPLUS_SHAMAN, CENSUSPLUS_MAGE};
+            if CPp:IsForever() then
+                table.insert(classes, CENSUSPLUS_WARLOCK)
+            end
         elseif (race == CENSUSPLUS_SKYBORNE) then
-            classes = {CENSUSPLUS_WARRIOR, CENSUSPLUS_HUNTER, CENSUSPLUS_ROGUE, CENSUSPLUS_PRIEST,
-                      CENSUSPLUS_DRUID, CENSUSPLUS_MAGE, CENSUSPLUS_SHAMAN};
+            classes = {CENSUSPLUS_WARRIOR, CENSUSPLUS_HUNTER, CENSUSPLUS_ROGUE,
+                      CENSUSPLUS_DRUID, CENSUSPLUS_SHAMAN, CENSUSPLUS_PALADIN};
         end
     end
     return classes;

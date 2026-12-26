@@ -31,6 +31,9 @@ libs\LibRealmID\LibRealmID.lua
 
 HashTable.lua
 init.lua
+modules\ForeverRuleset.lua
+modules\CensusPlusLFG.lua
+modules\CensusPlusTradeskill.lua
 modules\utils.lua
 CensusPlusClassic.xml
 modules\CensusButton.xml
